@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>오늘의 메뉴는? - 랜덤 메뉴 추천</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: 귀여운 손글씨/둥글둥글 폰트 적용 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Nanum+Gothic+Coding&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Gaegu', 'Nanum Gothic Coding', sans-serif;
+      background-color: #f6f5f0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* 폰트 크기 미세 조정 */
+    .font-gaegu {
+      font-family: 'Gaegu', sans-serif;
+    }
+    /* 커스텀 스크롤바 숨기기 (모바일 앱 느낌 극대화) */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    /* 부드러운 룰렛 하이라이트 전환 */
+    .roulette-active {
+      border-color: #3b82f6 !important;
+      background-color: #eff6ff !important;
+      transform: scale(1.04);
+      box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.2);
+    }
+    /* 모션 애니메이션 */
+    @keyframes bounce-slow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .animate-bounce-slow {
+      animation: bounce-slow 1.5s infinite ease-in-out;
+    }
+    /* 페이지 페이드 트랜지션 */
+    .page-fade {
+      transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+    }
+    .page-hidden {
+      opacity: 0;
+      transform: scale(0.97);
+      pointer-events: none;
+      position: absolute;
+      width: 100%;
+    }
+  </style>
+</head>
+<body class="flex justify-center items-center min-h-screen p-0 sm:p-2 text-gray-800">
+
+  <!-- 모바일 폰 목업 용기: 화면 높이에 맞춰 컴팩트하게 조율 (최대 760px) -->
+  <div class="relative w-full max-w-sm h-[100dvh] sm:h-[760px] bg-[#f9f8f4] border-[8px] border-black rounded-none sm:rounded-[36px] shadow-2xl overflow-hidden flex flex-col justify-between">
+    
+    <!-- 1. 알레르기 설정 모달 -->
+    <div id="allergy-modal" class="fixed inset-0 bg-black/50 z-50 flex justify-center items-center opacity-0 pointer-events-none transition-opacity duration-300">
+      <div class="bg-white w-[85%] max-w-xs rounded-3xl p-5 shadow-xl border-4 border-black transform scale-95 transition-transform duration-300" id="allergy-modal-card">
+        <h3 class="text-2xl font-bold text-center mb-1 text-[#222]">🙅‍♂️ 알레르기 설정</h3>
+        <p class="text-base text-gray-500 text-center mb-3 leading-snug">체크된 알레르기 유발 성분이 들어간 메뉴는 추천에서 제외됩니다!</p>
+        
+        <div class="grid grid-cols-2 gap-2 mb-4" id="allergy-options">
+          <!-- JS에서 동적 생성 -->
+        </div>
+
+        <button onclick="closeAllergyModal()" class="w-full py-2 bg-[#ffdd6b] border-3 border-black rounded-xl text-xl font-bold hover:bg-[#ffcf33] active:translate-y-0.5 transition-all shadow-[2px_2px_0px_0px_#000]">
+          설정 저장 완료
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. 성분 보기 모달 (결과 화면용) -->
+    <div id="ingredients-modal" class="fixed inset-0 bg-black/50 z-50 flex justify-center items-center opacity-0 pointer-events-none transition-opacity duration-300">
+      <div class="bg-white w-[85%] max-w-xs rounded-3xl p-5 shadow-xl border-4 border-black transform scale-95 transition-transform duration-300" id="ingredients-modal-card">
+        <h3 class="text-2xl font-bold text-center mb-1 text-[#222]">🧐 성분 정보</h3>
+        <div id="ingredients-content" class="my-3 text-center">
+          <!-- JS에서 동적 대입 -->
+        </div>
+        <button onclick="closeIngredientsModal()" class="w-full py-1.5 bg-gray-200 border-3 border-black rounded-xl text-xl font-bold hover:bg-gray-300 active:translate-y-0.5 transition-all shadow-[2px_2px_0px_0px_#000]">
+          닫기
+        </button>
+      </div>
+    </div>
+
+
+    <!-- ==============================================
+         화면 1: 메인 카테고리 선택 화면 (menu.png 기반 완벽 복원)
+         ============================================== -->
+    <div id="page-category" class="page-fade flex-1 flex flex-col justify-between h-full">
+      <!-- 헤더 (간격 조정) -->
+      <div class="text-center pt-4 pb-2 border-b-2 border-black bg-white">
+        <h1 class="text-3xl font-bold tracking-tight text-black mb-0.5">오늘의 메뉴는?</h1>
+        <p class="text-xl text-gray-600 font-semibold">원하는 종류를 선택해주세요~</p>
+      </div>
+
+      <!-- 카테고리 리스트 (menu.png와 똑같은 6단 세로 한 칸씩 정렬 레이아웃) -->
+      <div class="flex-1 flex flex-col justify-stretch overflow-hidden bg-white">
+        
+        <!-- 1. 빵 -->
+        <button onclick="selectCategory('bread')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 border-b-2 border-black transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 바게트 빵 & 소형 회색 화살표 -->
+          <div class="flex items-center space-x-2 w-1/3 justify-start relative">
+            <span class="absolute -top-3 left-10 text-gray-400 text-lg rotate-12 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">➘</span>
+            <svg class="w-12 h-12" viewBox="0 0 64 64" fill="none">
+              <path d="M12 36C12 24 22 16 34 16C46 16 52 24 52 36C52 44 44 48 32 48C20 48 12 44 12 36Z" fill="#E6A15C" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M22 28C25 24 28 24 30 28" stroke="#000" stroke-width="3"/>
+              <path d="M34 28C37 24 40 24 42 28" stroke="#000" stroke-width="3"/>
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">빵</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 식빵 토스트 & 모락모락 김 -->
+          <div class="w-1/3 flex justify-end relative">
+            <!-- 김(steam) 효과 -->
+            <span class="absolute -top-1.5 right-11 text-xs text-gray-400 font-bold select-none opacity-80 animate-pulse">〰</span>
+            <svg class="w-10 h-10 text-amber-100" viewBox="0 0 64 64" fill="none">
+              <path d="M14 20C14 16 20 12 32 12C44 12 50 16 50 20C50 24 48 26 46 30V48C46 50 44 52 42 52H22C20 52 18 50 18 48V30C16 26 14 24 14 20Z" fill="#FCE8B2" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </button>
+
+        <!-- 2. 한식 -->
+        <button onclick="selectCategory('korean')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 border-b-2 border-black transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 꽃 장식 & 상단 소용돌이 장식 -->
+          <div class="flex items-center w-1/3 justify-start relative">
+            <span class="absolute -top-3.5 left-2 text-gray-400 text-lg opacity-75">🌀</span>
+            <!-- 핑크 꽃 -->
+            <svg class="w-8 h-8 text-pink-300 fill-current" viewBox="0 0 24 24" stroke="#000" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3 3 3 0 0 0-2.5.5A3 3 0 0 0 5 7a3 3 0 0 0 .5 2.5A3 3 0 0 0 4 12a3 3 0 0 0 1.5 2.5A3 3 0 0 0 5 17a3 3 0 0 0 1.5 2.5A3 3 0 0 0 9 20a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0 2.5-.5A3 3 0 0 0 19 17a3 3 0 0 0-.5-2.5A3 3 0 0 0 20 12a3 3 0 0 0-1.5-2.5A3 3 0 0 0 19 7a3 3 0 0 0-1.5-2.5A3 3 0 0 0 15 4a3 3 0 0 0-3-3z"/>
+              <circle cx="12" cy="12" r="3" fill="#FFE066" stroke="#000" stroke-width="1.5" />
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">한 식</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 뜨끈한 밥그릇 & 꽃 장식 -->
+          <div class="w-1/3 flex items-center justify-end space-x-1.5 relative">
+            <span class="absolute -top-2.5 right-11 text-xs text-gray-400">♨️</span>
+            <!-- 밥그릇 -->
+            <svg class="w-10 h-10" viewBox="0 0 64 64" fill="none">
+              <path d="M10 28C10 28 14 14 32 14C50 14 54 28 54 28H10Z" fill="#FFFFFF" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M8 28C8 28 8 46 32 46C56 46 56 28 56 28H8Z" fill="#F3F4F6" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+            <!-- 핑크 꽃 하나 더 -->
+            <svg class="w-6 h-6 text-pink-300 fill-current opacity-85" viewBox="0 0 24 24" stroke="#000" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3 3 3 0 0 0-2.5.5A3 3 0 0 0 5 7a3 3 0 0 0 .5 2.5A3 3 0 0 0 4 12a3 3 0 0 0 1.5 2.5A3 3 0 0 0 5 17a3 3 0 0 0 1.5 2.5A3 3 0 0 0 9 20a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0 2.5-.5A3 3 0 0 0 19 17a3 3 0 0 0-.5-2.5A3 3 0 0 0 20 12a3 3 0 0 0-1.5-2.5A3 3 0 0 0 19 7a3 3 0 0 0-1.5-2.5A3 3 0 0 0 15 4a3 3 0 0 0-3-3z"/>
+              <circle cx="12" cy="12" r="3" fill="#FFE066" />
+            </svg>
+          </div>
+        </button>
+
+        <!-- 3. 면 -->
+        <button onclick="selectCategory('noodles')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 border-b-2 border-black transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 화살표 & 라멘 면 그릇 -->
+          <div class="flex items-center space-x-1.5 w-1/3 justify-start relative">
+            <span class="absolute -top-3.5 left-2 text-gray-400 text-lg rotate-45 group-hover:translate-x-1 transition-transform">➚</span>
+            <svg class="w-10 h-10" viewBox="0 0 64 64" fill="none">
+              <path d="M10 24C10 38 18 46 32 46C46 46 54 38 54 24H10Z" fill="#78350F" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M14 24C16 14 24 18 32 16C40 14 48 18 50 24" stroke="#FFE066" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">면</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 나무 포크 & 웨이브 라인 -->
+          <div class="w-1/3 flex items-center justify-end space-x-2 relative">
+            <!-- 파도 모양 꾸밈선 -->
+            <span class="absolute bottom-1 right-14 text-xs text-gray-400">〰</span>
+            <svg class="w-9 h-9 text-yellow-500" viewBox="0 0 64 64" fill="none">
+              <path d="M20 10V26C20 32 26 36 32 36C38 36 44 32 44 26V10M32 36V54" stroke="#000" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+            <span class="absolute -top-3 right-1.5 text-gray-400 text-lg">➔</span>
+          </div>
+        </button>
+
+        <!-- 4. 분식 -->
+        <button onclick="selectCategory('snack')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 border-b-2 border-black transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 모락모락 떡볶이 접시 -->
+          <div class="flex items-center w-1/3 justify-start relative">
+            <span class="absolute -top-3.5 left-8 text-xs text-gray-400 font-bold">♨️</span>
+            <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+              <rect x="10" y="32" width="30" height="20" rx="6" fill="#EF4444" stroke="#000" stroke-width="3"/>
+              <path d="M16 38C20 38 24 42 28 38" stroke="#FFE066" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">분 식</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 김밥 & 어묵꼬치, 젓가락, 화살표 -->
+          <div class="w-1/3 flex items-center justify-end relative">
+            <!-- 대각선 화살표 -->
+            <span class="absolute -top-3.5 right-1.5 text-rose-300 text-lg rotate-[135deg]">➔</span>
+            <!-- 김밥과 어묵꼬치 -->
+            <div class="flex items-center space-x-1">
+              <!-- 김밥 한알 -->
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="#1F2937" stroke="#000" stroke-width="2"/>
+                <circle cx="12" cy="12" r="5" fill="#FFE066" stroke="#000" stroke-width="1.5"/>
+              </svg>
+              <!-- 꼬치 어묵 -->
+              <svg class="w-9 h-9" viewBox="0 0 64 64" fill="none">
+                <path d="M48 12L12 48" stroke="#78350F" stroke-width="3" stroke-linecap="round"/>
+                <path d="M38 16C40 20 44 20 44 24C44 28 38 28 38 32" stroke="#000" stroke-width="3" stroke-linecap="round" fill="#FDE047"/>
+              </svg>
+            </div>
+          </div>
+        </button>
+
+        <!-- 5. 피자 -->
+        <button onclick="selectCategory('pizza')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 border-b-2 border-black transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 동그란 페퍼로니 피자 한 판 -->
+          <div class="flex items-center w-1/3 justify-start">
+            <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="22" fill="#F59E0B" stroke="#000" stroke-width="3.5"/>
+              <circle cx="32" cy="32" r="17" fill="#FCD34D" stroke="#000" stroke-width="1.5"/>
+              <circle cx="25" cy="25" r="3" fill="#EF4444"/>
+              <circle cx="39" cy="31" r="3" fill="#EF4444"/>
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">피 자</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 피자 조각 & 지목 화살표 커서 -->
+          <div class="w-1/3 flex items-center justify-end space-x-1.5 relative">
+            <svg class="w-9 h-9" viewBox="0 0 64 64" fill="none">
+              <path d="M12 16L48 32L24 48L12 16Z" fill="#FBBF24" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+            <!-- 하늘색 클릭 손가락/화살표 대안 캐릭터 -->
+            <span class="text-lg animate-bounce-slow text-sky-400 rotate-45">↖️</span>
+          </div>
+        </button>
+
+        <!-- 6. 치킨 -->
+        <button onclick="selectCategory('chicken')" class="flex-1 flex items-center justify-between px-4 py-1 hover:bg-amber-50/50 transition-all group relative overflow-hidden">
+          <!-- 왼쪽 장식: 치킨 닭다리 -->
+          <div class="flex items-center w-1/3 justify-start">
+            <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+              <path d="M16 44C16 44 12 36 22 24C32 12 44 14 46 22C48 30 38 38 32 42C26 46 16 44 16 44Z" fill="#D97706" stroke="#000" stroke-width="3.5" stroke-linejoin="round"/>
+              <path d="M16 44L8 52" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          
+          <!-- 가운데 큰 글자 -->
+          <div class="text-center w-1/3">
+            <span class="text-3xl font-extrabold text-black tracking-widest">치 킨</span>
+          </div>
+          
+          <!-- 오른쪽 장식: 귀여운 아기 꼬꼬 캐릭터 -->
+          <div class="w-1/3 flex items-center justify-end">
+            <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="16" fill="#FFF" stroke="#000" stroke-width="3.5"/>
+              <polygon points="18,32 10,30 18,24" fill="#F59E0B" stroke="#000" stroke-width="2"/>
+              <circle cx="26" cy="26" r="2.5" fill="#000"/>
+              <!-- 빨간 벼슬 -->
+              <path d="M32 16C32 16 34 10 36 12" stroke="#EF4444" stroke-width="2" fill="none"/>
+            </svg>
+          </div>
+        </button>
+
+      </div>
+
+      <!-- 하단바: 만든이 표시 유지 및 여백 안정화 -->
+      <div class="flex items-center justify-between py-3.5 bg-gray-50 border-t-2 border-black px-4">
+        <button onclick="openAllergyModal()" class="flex items-center space-x-2 px-3 py-2 bg-rose-100 hover:bg-rose-200 border-3 border-black rounded-xl text-xl font-bold transition-all shadow-[2px_2px_0px_0px_#000] active:translate-y-0.5">
+          <span class="text-lg">🚫</span>
+          <span>알레르기 설정</span>
+        </button>
+
+        <span class="text-xl text-gray-400 font-bold tracking-tight select-none pr-1">만든이 junstar</span>
+      </div>
+    </div>
+
+
+    <!-- ==============================================
+         화면 2: 세부 메뉴 룰렛 화면
+         ============================================== -->
+    <div id="page-roulette" class="page-fade page-hidden flex-1 flex flex-col justify-between h-full py-4 px-4">
+      
+      <!-- 헤더 -->
+      <div class="text-center mt-1">
+        <h2 id="roulette-category-title" class="text-3xl font-extrabold text-black mb-0.5">피자</h2>
+        <p class="text-base text-gray-500 font-semibold leading-none">* 알레르기 설정을 고려해 선정합니다.</p>
+      </div>
+
+      <!-- 5개 무작위 메뉴 보드판 -->
+      <div id="roulette-board" class="grid grid-cols-2 gap-3 my-2 justify-center items-center">
+        <!-- JS에서 동적 생성 -->
+      </div>
+
+      <!-- 하단 제어부 (새로고침 & STOP) -->
+      <div class="flex flex-col space-y-2 pt-1.5">
+        <!-- 새로고침 버튼 -->
+        <button onclick="spinAgain()" class="flex items-center justify-center space-x-2 py-2.5 bg-cyan-100 hover:bg-cyan-200 border-3 border-black rounded-xl text-2xl font-black transition-all shadow-[2px_2px_0px_0px_#000] active:translate-y-0.5">
+          <svg class="w-6 h-6 animate-spin-slow text-cyan-800" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          <span>새로고침</span>
+        </button>
+
+        <!-- STOP 버튼 -->
+        <button id="btn-stop" onclick="stopRoulette()" class="py-4 bg-rose-500 hover:bg-rose-600 text-white border-3 border-black rounded-2xl text-3xl font-black transition-all shadow-[3px_3px_0px_0px_#000] active:translate-y-0.5 text-center">
+          STOP
+        </button>
+      </div>
+    </div>
+
+
+    <!-- ==============================================
+         화면 3: 최종 결과 화면
+         ============================================== -->
+    <div id="page-result" class="page-fade page-hidden flex-1 flex flex-col justify-between h-full py-4 px-4">
+      
+      <!-- 상단 타이틀 -->
+      <div class="text-center mt-2">
+        <h1 class="text-4xl font-black text-blue-600 tracking-wider mb-0.5 animate-pulse">오늘의 메뉴</h1>
+      </div>
+
+      <!-- 결과 메인 카드 -->
+      <div class="flex-1 flex flex-col items-center justify-center my-3 bg-white border-3 border-black rounded-[24px] p-4 shadow-[4px_4px_0px_0px_#000] relative overflow-hidden">
+        
+        <!-- 파스텔톤 아기자기 배경 서클 -->
+        <div class="absolute w-32 h-32 bg-blue-50 rounded-full -z-10"></div>
+
+        <!-- 최종 메뉴 그래픽 영역 -->
+        <div id="result-visual-container" class="w-36 h-36 mb-4 flex items-center justify-center">
+          <!-- JS에서 대형 SVG 주입 -->
+        </div>
+
+        <!-- 최종 메뉴명 -->
+        <h2 id="result-menu-name" class="text-3xl font-extrabold text-gray-900 text-center leading-snug border-b-3 border-dashed border-blue-200 pb-1 px-3">
+          페퍼로니 피자
+        </h2>
+        
+        <!-- 서브 힌트 -->
+        <p class="text-lg text-gray-400 mt-1.5 font-semibold">오늘 이거 어때요? 완전 추천!</p>
+      </div>
+
+      <!-- 하단 액션 바 -->
+      <div class="flex items-center justify-between space-x-2 pt-1">
+        <!-- 성분 확인하기 -->
+        <button onclick="showIngredients()" class="flex-1 py-3.5 bg-emerald-100 hover:bg-emerald-200 border-3 border-black rounded-xl text-xl font-bold transition-all shadow-[2px_2px_0px_0px_#000] active:translate-y-0.5 text-center">
+          ＊성분 확인하기
+        </button>
+
+        <!-- 홈으로 돌아가기 -->
+        <button onclick="goHome()" class="px-4 py-3.5 bg-yellow-100 hover:bg-yellow-200 border-3 border-black rounded-xl text-xl font-bold transition-all shadow-[2px_2px_0px_0px_#000] active:translate-y-0.5 flex items-center justify-center space-x-1.5">
+          <span>Home</span>
+          <svg class="w-5 h-5 text-amber-700" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M3 3h18v4H3V3zm1 6h16v12H4V9zm4 3v2h8v-2H8z" />
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 맛있는 메뉴 사전 데이터 정의
+    // ==========================================
+    const menuData = {
+      bread: [
+        { name: "단팥빵", ingredients: "밀가루, 단팥, 설탕", allergies: ["wheat"], color: "#f5d0a9" },
+        { name: "크루아상", ingredients: "밀가루, 우유 버터, 효모", allergies: ["wheat", "milk"], color: "#e3a857" },
+        { name: "치즈 베이글", ingredients: "밀가루, 크림치즈, 이스트", allergies: ["wheat", "milk"], color: "#fbe4c5" },
+        { name: "새우 고로케", ingredients: "밀가루, 빵가루, 껍질벗긴 새우, 야채", allergies: ["wheat", "shrimp"], color: "#df9143" },
+        { name: "식빵 & 잼", ingredients: "밀가루, 우유, 딸기잼", allergies: ["wheat", "milk"], color: "#fff" },
+        { name: "메론빵", ingredients: "밀가루, 설탕, 메론시럽", allergies: ["wheat"], color: "#d2f5a6" },
+        { name: "초코 소라빵", ingredients: "밀가루, 코코아매스, 우유", allergies: ["wheat", "milk"], color: "#7a4e28" },
+        { name: "땅콩크림빵", ingredients: "밀가루, 땅콩버터, 우유", allergies: ["wheat", "milk", "peanuts"], color: "#fbe4af" },
+        { name: "소금빵", ingredients: "밀가루, 천일염, 버터", allergies: ["wheat", "milk"], color: "#eed7b0" },
+        { name: "마늘 바게트", ingredients: "밀가루, 마늘, 올리브유", allergies: ["wheat"], color: "#e8c374" }
+      ],
+      korean: [
+        { name: "김치찌개", ingredients: "김치, 돼지고기, 두부, 파", allergies: [], color: "#f87171" },
+        { name: "불고기 덮밥", ingredients: "소고기, 간장, 양파, 버섯", allergies: ["wheat"], color: "#d1a884" },
+        { name: "비빔밥", ingredients: "쌀밥, 고사리, 도라지, 소고기, 계란", allergies: [], color: "#fcd34d" },
+        { name: "제육볶음", ingredients: "돼지고기, 고추장, 양파", allergies: [], color: "#ef4444" },
+        { name: "순두부찌개", ingredients: "순두부, 고추기름, 조개, 계란", allergies: [], color: "#fb923c" },
+        { name: "새우 볶음밥", ingredients: "쌀밥, 새우, 당근, 파, 계란", allergies: ["shrimp"], color: "#fed7aa" },
+        { name: "삼계탕", ingredients: "닭고기, 인삼, 찹쌀, 대추", allergies: ["chicken"], color: "#fef08a" },
+        { name: "뚝배기 불고기", ingredients: "소고기, 당면, 버섯", allergies: ["wheat"], color: "#b45309" },
+        { name: "된장찌개", ingredients: "된장, 두부, 호박, 양파", allergies: [], color: "#c2410c" },
+        { name: "닭갈비", ingredients: "닭고기, 양배추, 고추장, 가래떡", allergies: ["chicken"], color: "#dc2626" }
+      ],
+      noodles: [
+        { name: "짜장면", ingredients: "춘장, 양파, 돼지고기, 밀가루면", allergies: ["wheat"], color: "#374151" },
+        { name: "짬뽕", ingredients: "홍합, 오징어, 새우, 매운 고추기름, 밀가루면", allergies: ["wheat", "shrimp"], color: "#ef4444" },
+        { name: "우동", ingredients: "우동면, 간장장국, 어묵", allergies: ["wheat"], color: "#fef08a" },
+        { name: "쌀국수", ingredients: "쌀면, 소고기 육수, 숙주나물", allergies: [], color: "#f3f4f6" },
+        { name: "쉬림프 파스타", ingredients: "스파게티면, 올리브유, 새우, 마늘", allergies: ["wheat", "shrimp"], color: "#fdba74" },
+        { name: "까르보나라", ingredients: "스파게티면, 크림, 베이컨, 우유", allergies: ["wheat", "milk"], color: "#fef9c3" },
+        { name: "막국수", ingredients: "메밀면, 양념장, 오이, 김가루", allergies: ["wheat"], color: "#fca5a5" },
+        { name: "닭칼국수", ingredients: "밀면, 닭고기 육수, 애호박", allergies: ["wheat", "chicken"], color: "#fbcfe8" },
+        { name: "잔치국수", ingredients: "소면, 멸치육수, 지단", allergies: ["wheat"], color: "#fff" },
+        { name: "라멘", ingredients: "생면, 돈골육수, 차슈", allergies: ["wheat"], color: "#fef08a" }
+      ],
+      snack: [
+        { name: "매콤 떡볶이", ingredients: "쌀떡, 고추장, 어묵, 설탕", allergies: ["wheat"], color: "#ef4444" },
+        { name: "야채 튀김", ingredients: "고구마, 당근, 밀가루 반죽", allergies: ["wheat"], color: "#fcd34d" },
+        { name: "모둠 김밥", ingredients: "김, 쌀밥, 단무지, 계란, 시금치", allergies: [], color: "#10b981" },
+        { name: "찰순대", ingredients: "당면, 돼지 내장, 소금", allergies: [], color: "#4b5563" },
+        { name: "부산 오뎅", ingredients: "생선살 어묵, 무, 다시마 육수", allergies: ["wheat"], color: "#fde047" },
+        { name: "닭꼬치", ingredients: "닭고기, 데리야끼 소스, 대파", allergies: ["chicken"], color: "#b45309" },
+        { name: "새우 튀김", ingredients: "왕새우, 밀가루, 빵가루", allergies: ["wheat", "shrimp"], color: "#f97316" },
+        { name: "치즈스틱", ingredients: "모짜렐라 치즈, 밀가루, 튀김가루", allergies: ["wheat", "milk"], color: "#fbbf24" },
+        { name: "소떡소떡", ingredients: "가래떡, 비엔나 소시지, 케첩 소스", allergies: [], color: "#dc2626" },
+        { name: "라면", ingredients: "유탕면, 매운 분말스프", allergies: ["wheat"], color: "#f97316" }
+      ],
+      pizza: [
+        { name: "페퍼로니 피자", ingredients: "도우, 토마토소스, 페퍼로니, 모짜렐라 치즈", allergies: ["wheat", "milk"], color: "#fbbf24" },
+        { name: "치즈 피자", ingredients: "도우, 체다치즈, 고르곤졸라, 모짜렐라 치즈", allergies: ["wheat", "milk"], color: "#f59e0b" },
+        { name: "하와이안 피자", ingredients: "도우, 파인애플, 슬라이스 햄, 치즈", allergies: ["wheat", "milk"], color: "#fcd34d" },
+        { name: "쉬림프 피자", ingredients: "도우, 새우, 칠리소스, 모짜렐라 치즈", allergies: ["wheat", "milk", "shrimp"], color: "#fdba74" },
+        { name: "고구마 피자", ingredients: "도우, 고구마 무스, 베이컨, 치즈", allergies: ["wheat", "milk"], color: "#fde047" },
+        { name: "포테이토 피자", ingredients: "도우, 감자 웨지, 마요네즈, 치즈", allergies: ["wheat", "milk"], color: "#eed7b0" },
+        { name: "불고기 피자", ingredients: "도우, 불고기, 양송이버섯, 피망, 치즈", allergies: ["wheat", "milk"], color: "#d1a884" },
+        { name: "콤비네이션 피자", ingredients: "도우, 각종 야채, 올리브, 소시지, 치즈", allergies: ["wheat", "milk"], color: "#e8c374" },
+        { name: "마르게리따 피자", ingredients: "도우, 생토마토, 바질, 후레쉬 모짜렐라", allergies: ["wheat", "milk"], color: "#fca5a5" },
+        { name: "치킨바베큐 피자", ingredients: "도우, 바베큐 치킨, 양파, 데리야끼, 치즈", allergies: ["wheat", "milk", "chicken"], color: "#fbcfe8" }
+      ],
+      chicken: [
+        { name: "후라이드 치킨", ingredients: "닭고기, 튀김가루, 식용유", allergies: ["wheat", "chicken"], color: "#f59e0b" },
+        { name: "양념 치킨", ingredients: "닭고기, 밀가루, 매콤달콤 물엿 소스", allergies: ["wheat", "chicken"], color: "#dc2626" },
+        { name: "간장 치킨", ingredients: "닭고기, 튀김옷, 달콤 짭조름 간장소스", allergies: ["wheat", "chicken"], color: "#b45309" },
+        { name: "허니버터 치킨", ingredients: "닭고기, 허니버터 시즈닝, 우유버터", allergies: ["wheat", "milk", "chicken"], color: "#fde047" },
+        { name: "치즈뿌링 치킨", ingredients: "닭고기, 블루치즈 시즈닝", allergies: ["wheat", "milk", "chicken"], color: "#fbbf24" },
+        { name: "순살 치킨", ingredients: "닭 다리살 순살, 전분가루", allergies: ["wheat", "chicken"], color: "#e8c374" },
+        { name: "닭강정", ingredients: "닭 안심살, 땅콩 토핑, 고추장 베이스 소스", allergies: ["wheat", "chicken", "peanuts"], color: "#991b1b" },
+        { name: "구운 오븐 치킨", ingredients: "염지 생닭 오븐구이", allergies: ["chicken"], color: "#d1a884" },
+        { name: "파닭 치킨", ingredients: "닭튀김, 신선한 겨자소스 소스, 파채 대량", allergies: ["wheat", "chicken"], color: "#a7f3d0" },
+        { name: "새우칩 닭가슴살튀김", ingredients: "닭가슴살 텐더, 새우추출 튀김칩", allergies: ["wheat", "shrimp", "chicken"], color: "#fed7aa" }
+      ]
+    };
+
+    const allergyMeta = [
+      { id: "wheat", name: "🌾 밀가루" },
+      { id: "milk", name: "🥛 유제품" },
+      { id: "shrimp", name: "🦐 새우" },
+      { id: "chicken", name: "🐔 닭고기" },
+      { id: "peanuts", name: "🥜 땅콩" }
+    ];
+
+    // ==========================================
+    // 2. 상태 관리 (State)
+    // ==========================================
+    let userAllergies = [];
+    let currentCategory = "";
+    let selectedFive = [];
+    let rouletteTimer = null;
+    let highlightedIndex = 0;
+    let isSpinning = false;
+    let finalSelection = null;
+
+    let audioCtx = null;
+    function playBeep(freq = 600, duration = 0.08) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // 3. 페이지 전환 및 렌더링 로직
+    // ==========================================
+    function showPage(pageId) {
+      const pages = ["page-category", "page-roulette", "page-result"];
+      pages.forEach(p => {
+        const el = document.getElementById(p);
+        if (p === pageId) {
+          el.classList.remove("page-hidden");
+        } else {
+          el.classList.add("page-hidden");
+        }
+      });
+    }
+
+    function initAllergyOptions() {
+      const container = document.getElementById("allergy-options");
+      container.innerHTML = "";
+      allergyMeta.forEach(item => {
+        const isChecked = userAllergies.includes(item.id);
+        const div = document.createElement("div");
+        div.className = "flex items-center justify-between p-2.5 bg-gray-50 border-2 border-black rounded-xl cursor-pointer hover:bg-rose-50 transition-colors";
+        div.onclick = () => toggleAllergy(item.id);
+        div.innerHTML = `
+          <span class="text-lg font-bold">${item.name}</span>
+          <div id="chk-${item.id}" class="w-5 h-5 border-2 border-black rounded-md flex items-center justify-center ${isChecked ? 'bg-rose-500' : 'bg-white'}">
+            ${isChecked ? '<span class="text-white text-xs font-bold">✔</span>' : ''}
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function toggleAllergy(allergyId) {
+      if (userAllergies.includes(allergyId)) {
+        userAllergies = userAllergies.filter(id => id !== allergyId);
+      } else {
+        userAllergies.push(allergyId);
+      }
+      initAllergyOptions();
+    }
+
+    function openAllergyModal() {
+      initAllergyOptions();
+      const modal = document.getElementById("allergy-modal");
+      const card = document.getElementById("allergy-modal-card");
+      modal.classList.remove("pointer-events-none", "opacity-0");
+      card.classList.remove("scale-95");
+      card.classList.add("scale-100");
+    }
+
+    function closeAllergyModal() {
+      const modal = document.getElementById("allergy-modal");
+      const card = document.getElementById("allergy-modal-card");
+      modal.classList.add("pointer-events-none", "opacity-0");
+      card.classList.remove("scale-100");
+      card.classList.add("scale-95");
+    }
+
+    const categoryNames = {
+      bread: "🍞 빵",
+      korean: "🍚 한식",
+      noodles: "🍜 면 요리",
+      snack: "🍢 분식",
+      pizza: "🍕 피자",
+      chicken: "🍗 치킨"
+    };
+
+    function selectCategory(category) {
+      currentCategory = category;
+      document.getElementById("roulette-category-title").innerText = categoryNames[category];
+      
+      setupRoulette();
+      showPage("page-roulette");
+      startRouletteLoop();
+    }
+
+    function setupRoulette() {
+      const fullList = menuData[currentCategory];
+      
+      let filteredList = fullList.filter(menu => {
+        return !menu.allergies.some(a => userAllergies.includes(a));
+      });
+
+      if (filteredList.length < 5) {
+        filteredList = [...fullList];
+      }
+
+      const shuffled = [...filteredList].sort(() => 0.5 - Math.random());
+      selectedFive = shuffled.slice(0, 5);
+
+      const board = document.getElementById("roulette-board");
+      board.innerHTML = "";
+
+      selectedFive.forEach((menu, idx) => {
+        const card = document.createElement("div");
+        card.id = `roulette-card-${idx}`;
+        card.className = "relative bg-white border-3 border-black rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-[2px_2px_0px_0px_#000] h-22 transition-all duration-150";
+        card.innerHTML = `
+          <div id="arrow-${idx}" class="absolute -top-3.5 -right-3.5 opacity-0 transition-opacity">
+            <span class="text-2xl">⬇️</span>
+          </div>
+          <div class="w-8 h-8 mb-0.5 flex items-center justify-center">
+            ${getDynamicSVG(menu.name, currentCategory)}
+          </div>
+          <span class="text-lg font-bold text-gray-900 leading-tight">${menu.name}</span>
+        `;
+        board.appendChild(card);
+      });
+
+      const lastCard = document.getElementById("roulette-card-4");
+      if (lastCard) {
+        lastCard.classList.add("col-span-2", "mx-auto", "w-[100%]");
+      }
+    }
+
+    function startRouletteLoop() {
+      if (isSpinning) return;
+      isSpinning = true;
+      highlightedIndex = 0;
+      
+      const stopBtn = document.getElementById("btn-stop");
+      stopBtn.innerText = "STOP";
+      stopBtn.className = "py-4 bg-rose-500 hover:bg-rose-600 text-white border-3 border-black rounded-2xl text-3xl font-black transition-all shadow-[3px_3px_0px_0px_#000] active:translate-y-0.5 text-center";
+
+      let intervalTime = 150;
+
+      function tick() {
+        if (!isSpinning) return;
+
+        for (let i = 0; i < 5; i++) {
+          const card = document.getElementById(`roulette-card-${i}`);
+          const arrow = document.getElementById(`arrow-${i}`);
+          if (card) card.classList.remove("roulette-active");
+          if (arrow) arrow.classList.add("opacity-0");
+        }
+
+        const activeCard = document.getElementById(`roulette-card-${highlightedIndex}`);
+        const activeArrow = document.getElementById(`arrow-${highlightedIndex}`);
+        if (activeCard) activeCard.classList.add("roulette-active");
+        if (activeArrow) activeArrow.classList.remove("opacity-0");
+
+        playBeep(450 + (highlightedIndex * 50), 0.05);
+
+        highlightedIndex = (highlightedIndex + 1) % 5;
+
+        rouletteTimer = setTimeout(tick, intervalTime);
+      }
+
+      tick();
+    }
+
+    function stopRoulette() {
+      if (!isSpinning) return;
+      clearTimeout(rouletteTimer);
+      isSpinning = false;
+
+      let finalIdx = (highlightedIndex - 1 + 5) % 5;
+      
+      let delay = 100;
+      const stopBtn = document.getElementById("btn-stop");
+      stopBtn.innerText = "정지 중...";
+      stopBtn.className = "py-4 bg-gray-400 text-white border-3 border-black rounded-2xl text-3xl font-black pointer-events-none text-center";
+
+      function slowDown() {
+        for (let i = 0; i < 5; i++) {
+          const card = document.getElementById(`roulette-card-${i}`);
+          const arrow = document.getElementById(`arrow-${i}`);
+          if (card) card.classList.remove("roulette-active");
+          if (arrow) arrow.classList.add("opacity-0");
+        }
+
+        const activeCard = document.getElementById(`roulette-card-${finalIdx}`);
+        const activeArrow = document.getElementById(`arrow-${finalIdx}`);
+        if (activeCard) activeCard.classList.add("roulette-active");
+        if (activeArrow) activeArrow.classList.remove("opacity-0");
+
+        playBeep(650, 0.1);
+
+        if (delay < 600) {
+          delay += 120;
+          finalIdx = (finalIdx + 1) % 5;
+          setTimeout(slowDown, delay);
+        } else {
+          finalSelection = selectedFive[finalIdx];
+          
+          setTimeout(() => {
+            playBeep(880, 0.2);
+            playBeep(1100, 0.3);
+            goToResult();
+          }, 350);
+        }
+      }
+
+      slowDown();
+    }
+
+    function spinAgain() {
+      if (isSpinning) {
+        clearTimeout(rouletteTimer);
+        isSpinning = false;
+      }
+      setupRoulette();
+      startRouletteLoop();
+    }
+
+    function goToResult() {
+      if (!finalSelection) return;
+
+      document.getElementById("result-menu-name").innerText = finalSelection.name;
+      
+      const visualContainer = document.getElementById("result-visual-container");
+      visualContainer.innerHTML = getLargeSVG(finalSelection.name, currentCategory);
+
+      showPage("page-result");
+    }
+
+    function goHome() {
+      if (isSpinning) {
+        clearTimeout(rouletteTimer);
+        isSpinning = false;
+      }
+      finalSelection = null;
+      showPage("page-category");
+    }
+
+    // ==========================================
+    // 4. 영양 및 알레르기 성분 팝업
+    // ==========================================
+    function showIngredients() {
+      if (!finalSelection) return;
+
+      const content = document.getElementById("ingredients-content");
+      
+      const allergyLabelList = finalSelection.allergies.map(key => {
+        const matched = allergyMeta.find(m => m.id === key);
+        return matched ? matched.name : key;
+      });
+
+      const allergyText = allergyLabelList.length > 0 
+        ? `<div class="mt-2.5 px-2.5 py-1.5 bg-rose-50 border-2 border-rose-300 text-rose-700 rounded-xl font-bold text-lg">⚠️ 알레르기 성분: ${allergyLabelList.join(", ")}</div>`
+        : `<div class="mt-2.5 px-2.5 py-1.5 bg-emerald-50 border-2 border-emerald-300 text-emerald-700 rounded-xl font-bold text-lg">✅ 포함된 차단 알레르기 없음</div>`;
+
+      content.innerHTML = `
+        <div class="text-xl font-black text-blue-600 mb-1">[${finalSelection.name}]</div>
+        <div class="text-lg text-gray-700 leading-relaxed font-semibold">
+          💡 주재료:<br>
+          <span class="text-gray-900">${finalSelection.ingredients}</span>
+        </div>
+        ${allergyText}
+      `;
+
+      const modal = document.getElementById("ingredients-modal");
+      const card = document.getElementById("ingredients-modal-card");
+      modal.classList.remove("pointer-events-none", "opacity-0");
+      card.classList.remove("scale-95");
+      card.classList.add("scale-100");
+    }
+
+    function closeIngredientsModal() {
+      const modal = document.getElementById("ingredients-modal");
+      const card = document.getElementById("ingredients-modal-card");
+      modal.classList.add("pointer-events-none", "opacity-0");
+      card.classList.remove("scale-100");
+      card.classList.add("scale-95");
+    }
+
+
+    // ==========================================
+    // 5. 고해상도 아기자기 SVG 아이콘 팩토리
+    // ==========================================
+    function getDynamicSVG(name, category) {
+      let color = "#FCA5A5";
+      if (category === 'bread') color = "#FCD34D";
+      if (category === 'korean') color = "#86EFAC";
+      if (category === 'noodles') color = "#93C5FD";
+      if (category === 'snack') color = "#F472B6";
+      if (category === 'pizza') color = "#FBBF24";
+      if (category === 'chicken') color = "#FDA4AF";
+
+      return `
+        <svg class="w-full h-full" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="10" fill="${color}" stroke="#000" stroke-width="2"/>
+          <circle cx="12" cy="12" r="7" fill="#fff" opacity="0.3" />
+          <text x="12" y="16" font-size="11" font-weight="bold" fill="#000" text-anchor="middle">😋</text>
+        </svg>
+      `;
+    }
+
+    function getLargeSVG(name, category) {
+      if (category === 'pizza') {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <circle cx="50" cy="50" r="42" fill="#D97706" stroke="#000" stroke-width="5"/>
+            <circle cx="50" cy="50" r="38" fill="#FBBF24" stroke="#000" stroke-width="3"/>
+            <path d="M25 35C30 30 40 45 50 35C60 25 70 40 75 45" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+            <path d="M30 65C40 60 45 70 55 60C65 50 70 65 72 62" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="35" cy="38" r="6" fill="#DC2626" stroke="#000" stroke-width="2"/>
+            <circle cx="65" cy="42" r="6" fill="#DC2626" stroke="#000" stroke-width="2"/>
+            <circle cx="50" cy="68" r="6" fill="#DC2626" stroke="#000" stroke-width="2"/>
+            <circle cx="48" cy="28" r="4" fill="#DC2626" stroke="#000" stroke-width="2"/>
+            <line x1="50" y1="8" x2="50" y2="92" stroke="#B45309" stroke-width="2" stroke-dasharray="4 4" />
+            <line x1="8" y1="50" x2="92" y2="50" stroke="#B45309" stroke-width="2" stroke-dasharray="4 4" />
+          </svg>
+        `;
+      } else if (category === 'chicken') {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <circle cx="50" cy="50" r="34" fill="#FFFFFF" stroke="#000" stroke-width="5"/>
+            <path d="M42 16C42 10 58 10 58 16" stroke="#000" stroke-width="4" fill="#EF4444" stroke-linejoin="round"/>
+            <path d="M26 54C22 50 30 42 34 46" stroke="#000" stroke-width="4" fill="#F3F4F6"/>
+            <polygon points="16,48 26,42 26,54" fill="#F59E0B" stroke="#000" stroke-width="3"/>
+            <circle cx="34" cy="38" r="4.5" fill="#000"/>
+            <circle cx="32" cy="46" r="4.5" fill="#FDA4AF" opacity="0.8"/>
+            <path d="M68 62C76 62 82 54 82 46C82 38 72 40 64 48C56 56 60 62 68 62Z" fill="#D97706" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M82 46L88 40M80 48L86 42" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        `;
+      } else if (category === 'korean') {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <path d="M12 40C12 40 18 16 50 16C82 16 88 40 88 40H12Z" fill="#FFF" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M10 40C10 40 10 74 50 74C90 74 90 40 90 40H10Z" fill="#4B5563" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M30 74L24 84H76L70 74" stroke="#000" stroke-width="5" fill="#1F2937" stroke-linejoin="round"/>
+            <path d="M35 12C35 12 38 4 42 8" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+            <path d="M50 12C50 12 53 4 57 8" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 12C65 12 68 4 72 8" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+            <path d="M42 56C46 60 54 60 58 56" stroke="#FFF" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        `;
+      } else if (category === 'noodles') {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <path d="M12 35C12 58 24 74 50 74C76 74 88 58 88 35H12Z" fill="#EA580C" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M16 35C20 18 32 25 50 20C68 15 76 25 84 35" stroke="#FDE047" stroke-width="8" stroke-linecap="round"/>
+            <path d="M22 35C26 24 36 28 50 25C64 22 72 26 78 35" stroke="#FDE047" stroke-width="6" stroke-linecap="round"/>
+            <path d="M74 15L38 65" stroke="#451A03" stroke-width="5" stroke-linecap="round"/>
+            <path d="M82 18L46 68" stroke="#451A03" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="34" cy="48" r="6" fill="#EF4444" stroke="#000" stroke-width="2"/>
+          </svg>
+        `;
+      } else if (category === 'bread') {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <path d="M16 56C16 34 32 22 52 22C72 22 84 34 84 56C84 68 72 74 50 74C28 74 16 68 16 56Z" fill="#D97706" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M32 44C36 38 42 38 44 44" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+            <path d="M48 44C52 38 58 38 60 44" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M64 44C68 38 74 38 76 44" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+            <path d="M78 12C78 12 80 6 82 8" stroke="#B45309" stroke-width="3" stroke-linecap="round"/>
+            <path d="M22 14C22 14 24 8 26 10" stroke="#B45309" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        `;
+      } else {
+        return `
+          <svg class="w-full h-full animate-bounce-slow" viewBox="0 0 100 100" fill="none">
+            <rect x="14" y="44" width="46" height="32" rx="8" fill="#EF4444" stroke="#000" stroke-width="5"/>
+            <path d="M22 54C28 54 34 60 42 54M22 64C28 64 34 70 42 64" stroke="#FBBF24" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="68" cy="54" r="18" fill="#10B981" stroke="#000" stroke-width="5"/>
+            <circle cx="68" cy="54" r="10" fill="#FBBF24" stroke="#000" stroke-width="3"/>
+            <circle cx="68" cy="54" r="5" fill="#EF4444" />
+            <path d="M82 22L42 78" stroke="#78350F" stroke-width="4" stroke-linecap="round"/>
+            <path d="M72 28C74 34 80 34 80 40C80 46 72 46 72 52" stroke="#000" stroke-width="4" stroke-linecap="round" fill="#FDE047"/>
+          </svg>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>
